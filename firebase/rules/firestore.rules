@@ -1,0 +1,216 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && userDoc().active == true;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && userDoc().role == 'admin';
+    }
+
+    function isManager() {
+      return isActiveUser() && userDoc().role == 'manager';
+    }
+
+    function isAdminOrManager() {
+      return isAdmin() || isManager();
+    }
+
+    function hasPermission(perm) {
+      return isActiveUser() && (
+        isAdmin() ||
+        (userDoc().permissions != null && perm in userDoc().permissions)
+      );
+    }
+
+    function isAssignedToOrder(orderData) {
+      return isActiveUser() && (
+        (orderData.assignedWorkerIds != null && request.auth.uid in orderData.assignedWorkerIds) ||
+        (userDoc().departmentId != null && orderData.assignedDepartmentId == userDoc().departmentId)
+      );
+    }
+
+    // Users collection: prevent self-promotion or unauthorized privilege edits
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdminOrManager());
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'permissions', 'active', 'departmentId', 'departmentName'])
+      );
+      allow delete: if false;
+    }
+
+    // Business settings: Admin-only write, authenticated read (excluding secrets if any)
+    match /businessSettings/{docId} {
+      allow read: if isAdminOrManager();
+      allow write: if isAdmin();
+    }
+
+    // Customers: Protected from workers
+    match /customers/{customerId} {
+      allow read: if isAdminOrManager();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // Product categories & products
+    match /productCategories/{catId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Public Digital Catalogue projection (excludes internal costs & wholesale dealer margins)
+    match /publicCatalogue/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Public Digital Catalogue Enquiries (public visitors can submit; admin-only read/manage)
+    match /catalogueEnquiries/{enquiryId} {
+      allow create: if request.resource.data.keys().hasAll(['productId', 'productName', 'customerName', 'phone', 'status', 'createdAt']) &&
+        request.resource.data.status == 'New';
+      allow read, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // Departments
+    match /departments/{deptId} {
+      allow read: if isActiveUser();
+      allow write: if isAdmin();
+    }
+
+    // Orders: Admin/Manager full access; Workers only assigned orders and cannot touch financial fields
+    match /orders/{orderId} {
+      allow read: if isAdminOrManager() || isAssignedToOrder(resource.data);
+      allow create: if isAdmin();
+      allow update: if isAdmin() ||
+        (isManager() && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'subtotal', 'discountTotal', 'taxTotal', 'grandTotal', 'amountPaid', 'refundedTotal', 'balanceDue', 'paymentStatus'
+        ])) ||
+        (isAssignedToOrder(resource.data) &&
+          hasPermission('update_production_status') &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'productionStage', 'orderStatus', 'updatedAt', 'completedAt', 'dispatchedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+
+    // Order Items sub-collection or root collection
+    match /orderItems/{itemId} {
+      allow read: if isAdminOrManager() || (
+        isActiveUser() &&
+        exists(/databases/$(database)/documents/orders/$(resource.data.orderId)) &&
+        isAssignedToOrder(get(/databases/$(database)/documents/orders/$(resource.data.orderId)).data)
+      );
+      allow write: if isAdmin();
+    }
+
+    match /orderAssignments/{assignmentId} {
+      allow read: if isAdminOrManager() || (isActiveUser() && resource.data.workerId == request.auth.uid);
+      allow create, update: if isAdminOrManager() || hasPermission('assign_orders');
+      allow delete: if false;
+    }
+
+    match /productionTasks/{taskId} {
+      allow read: if isAdminOrManager() || (isActiveUser() && resource.data.assignedWorkerId == request.auth.uid);
+      allow write: if isAdminOrManager() || (
+        isActiveUser() &&
+        resource.data.assignedWorkerId == request.auth.uid &&
+        hasPermission('update_production_status')
+      );
+    }
+
+    // Immutable production history
+    match /productionHistory/{historyId} {
+      allow read: if isAdminOrManager() || isActiveUser();
+      allow create: if isActiveUser() && hasPermission('update_production_status');
+      allow update, delete: if false;
+    }
+
+    // Financial records: STRICTLY Admin-only (Workers must NOT access)
+    match /payments/{paymentId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /receipts/{receiptId} {
+      allow read: if isAdmin() || (
+        isActiveUser() &&
+        resource.data.documentType == 'packing_slip' &&
+        hasPermission('print_packing_slips')
+      );
+      allow create: if isAdmin() || (
+        isActiveUser() &&
+        request.resource.data.documentType == 'packing_slip' &&
+        hasPermission('print_packing_slips')
+      );
+      allow update, delete: if false;
+    }
+
+    match /expenses/{expenseId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Inventory & Suppliers
+    match /inventory/{itemId} {
+      allow read: if isAdminOrManager() || hasPermission('manage_inventory');
+      allow write: if isAdmin() || hasPermission('manage_inventory');
+    }
+
+    match /inventoryTransactions/{txId} {
+      allow read: if isAdminOrManager() || hasPermission('manage_inventory');
+      allow create: if isAdmin() || hasPermission('manage_inventory');
+      allow update, delete: if false;
+    }
+
+    match /suppliers/{supplierId} {
+      allow read, write: if isAdmin() || hasPermission('manage_inventory');
+    }
+
+    match /purchases/{purchaseId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Notifications & Audit Logs
+    match /notifications/{notifId} {
+      allow read, update: if isActiveUser() && resource.data.recipientUid == request.auth.uid;
+      allow create: if isActiveUser();
+      allow delete: if false;
+    }
+
+    match /activityLogs/{logId} {
+      allow read: if isAdminOrManager();
+      allow create: if isActiveUser();
+      allow update, delete: if false;
+    }
+
+    // Sequential counters (Spark transaction-safe)
+    match /counters/{counterId} {
+      allow read, write: if isAdmin() || (
+        isActiveUser() &&
+        counterId == 'doc_packing_slip' &&
+        hasPermission('print_packing_slips')
+      );
+    }
+  }
+}

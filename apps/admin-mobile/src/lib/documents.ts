@@ -1,0 +1,126 @@
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import type { BusinessSettings, DocumentType, Order, PaymentRecord } from '@mms/shared-types';
+
+export function buildDocumentHtml(params: {
+  documentType: DocumentType;
+  documentNumber: string;
+  order: Order;
+  payment?: PaymentRecord | null;
+  settings: BusinessSettings | null;
+}): string {
+  const { documentType, documentNumber, order, payment, settings } = params;
+  const businessName = settings?.businessName || 'EXCELLENT CREATION';
+  const businessAddress = settings?.address || '';
+  const currency = settings?.currencySymbol || '₹';
+
+  const titles: Record<DocumentType, string> = {
+    payment_receipt: 'CUSTOMER PAYMENT RECEIPT',
+    order_confirmation: 'ORDER CONFIRMATION RECEIPT',
+    packing_slip: 'A5 FACTORY PACKING SLIP',
+  };
+
+  const rowsHtml = order.items
+    .map(
+      (item) => `
+      <tr>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;">
+          <strong>${item.productName}</strong>
+          ${item.privateLabel ? `<br/><small>Private Label: ${item.privateLabelName || 'Yes'}</small>` : ''}
+          ${item.specialInstructions ? `<br/><small>Note: ${item.specialInstructions}</small>` : ''}
+        </td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${item.length}×${item.breadth}×${item.height} ${item.sizeUnit}</td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${item.quality} / ${item.colour}</td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">${item.quantity}</td>
+        ${
+          documentType !== 'packing_slip'
+            ? `<td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">${currency}${item.unitPrice.toFixed(2)}</td>
+               <td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">${currency}${item.lineTotal.toFixed(2)}</td>`
+            : ''
+        }
+      </tr>`
+    )
+    .join('');
+
+  return `
+    <html>
+      <body style="font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px;">
+        <div style="display:flex;justify-content:space-between;border-bottom:2px solid #cbd5e1;padding-bottom:12px;">
+          <div>
+            <h1 style="margin:0;font-size:18px;">${businessName}</h1>
+            <p style="margin:4px 0 0;color:#475569;">${businessAddress}</p>
+            ${settings?.gstin && documentType !== 'packing_slip' ? `<p style="margin:2px 0 0;">GSTIN: ${settings.gstin}</p>` : ''}
+          </div>
+          <div style="text-align:right;">
+            <strong style="color:#1d4ed8;">${titles[documentType]}</strong>
+            <p style="margin:4px 0 0;font-size:14px;"><strong>${documentNumber}</strong></p>
+            <p style="margin:2px 0 0;color:#64748b;">Order: ${order.orderNumber}</p>
+          </div>
+        </div>
+        <div style="margin-top:14px;background:#f8fafc;padding:10px;border-radius:6px;">
+          <strong>Party:</strong> ${order.customerBusinessName || order.customerName} (${order.customerPhone})<br/>
+          <strong>Delivery:</strong> ${order.deliveryMethod} - ${order.deliveryAddress}<br/>
+          <strong>Expected:</strong> ${order.expectedDeliveryDate} • <strong>Priority:</strong> ${order.priority}
+        </div>
+        ${
+          documentType === 'payment_receipt' && payment
+            ? `<div style="margin-top:12px;background:#ecfdf5;border:1px solid #a7f3d0;padding:10px;border-radius:6px;">
+                <strong>Payment Received:</strong> ${currency}${payment.amount.toFixed(2)} via ${payment.method} (${payment.paymentDate})
+               </div>`
+            : ''
+        }
+        <table style="width:100%;border-collapse:collapse;margin-top:14px;">
+          <thead>
+            <tr style="background:#f1f5f9;text-align:left;">
+              <th style="padding:6px;">Product</th>
+              <th style="padding:6px;">Size</th>
+              <th style="padding:6px;">Quality / Colour</th>
+              <th style="padding:6px;text-align:right;">Qty</th>
+              ${
+                documentType !== 'packing_slip'
+                  ? `<th style="padding:6px;text-align:right;">Rate</th><th style="padding:6px;text-align:right;">Total</th>`
+                  : ''
+              }
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        ${
+          documentType !== 'packing_slip'
+            ? `<div style="margin-top:14px;text-align:right;">
+                <p>Grand Total: <strong>${currency}${order.grandTotal.toFixed(2)}</strong></p>
+                <p>Amount Paid: <strong>${currency}${order.amountPaid.toFixed(2)}</strong></p>
+                <p style="color:#b91c1c;">Balance Due: <strong>${currency}${order.balanceDue.toFixed(2)}</strong></p>
+              </div>`
+            : ''
+        }
+        <div style="margin-top:36px;display:flex;justify-content:space-between;border-top:1px solid #cbd5e1;padding-top:10px;">
+          <span>Generated by EXCELLENT CREATION</span>
+          <span>Authorized Signature</span>
+        </div>
+      </body>
+    </html>
+  `;
+}
+
+export async function printOrShareDocument(params: {
+  documentType: DocumentType;
+  documentNumber: string;
+  order: Order;
+  payment?: PaymentRecord | null;
+  settings: BusinessSettings | null;
+  share?: boolean;
+}): Promise<void> {
+  const html = buildDocumentHtml(params);
+  if (params.share) {
+    const { uri } = await Print.printToFileAsync({ html });
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/pdf',
+        dialogTitle: `Share ${params.documentNumber}`,
+      });
+    }
+  } else {
+    await Print.printAsync({ html });
+  }
+}

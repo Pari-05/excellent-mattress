@@ -1,0 +1,25 @@
+{
+  "name": "@mms/functions",
+  "version": "1.0.0",
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mms/shared-constants": "*",
+    "@mms/shared-types": "*",
+    "@mms/shared-validation": "*",
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.3.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": "22"
+  }
+}

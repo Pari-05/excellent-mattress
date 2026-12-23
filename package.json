@@ -1,0 +1,40 @@
+{
+  "name": "mattress-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unified CRM, Order, Production, Inventory, and Analytics system for mattress manufacturing and wholesale.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:shared": "npm --workspace=@mms/shared-validation run test",
+    "typecheck:shared": "npm --workspace=@mms/shared-types run typecheck && npm --workspace=@mms/shared-validation run typecheck && npm --workspace=@mms/shared-constants run typecheck && npm --workspace=@mms/shared-firebase run typecheck",
+    "typecheck:desktop": "npm --workspace=@mms/desktop run typecheck",
+    "typecheck:mobile": "npm --workspace=@mms/admin-mobile run typecheck",
+    "build:desktop": "npm --workspace=@mms/desktop run build"
+  },
+  "devDependencies": {
+    "metro": "0.81.5",
+    "metro-config": "0.81.5",
+    "metro-runtime": "0.81.5",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "overrides": {
+    "react-native": "0.76.9",
+    "metro": "0.81.5",
+    "metro-cache": "0.81.5",
+    "metro-config": "0.81.5",
+    "metro-core": "0.81.5",
+    "metro-resolver": "0.81.5",
+    "metro-runtime": "0.81.5",
+    "metro-source-map": "0.81.5",
+    "metro-symbolicate": "0.81.5",
+    "metro-transform-worker": "0.81.5"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "970649723842",
+    "project_id": "excellent-671a0",
+    "storage_bucket": "excellent-671a0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:970649723842:android:cb4e6a28aafe3b3db26c5b",
+        "android_client_info": {
+          "package_name": "com.excellent.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBDUqW8sujSj9h1U-tBWKNyVBk4xJ3x3NA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.expo/
+android/
+ios/
+*.log
+.env
+.env.local
+.env.*.local
+apps/desktop/src-tauri/target/
+firebase/functions/lib/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+coverage/
