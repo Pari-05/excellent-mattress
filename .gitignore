@@ -15,3 +15,16 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 coverage/
+node_modules/
+dist/
+build/
+.expo/
+.tauri/
+target/
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+google-services.json
+serviceAccountKey.json
